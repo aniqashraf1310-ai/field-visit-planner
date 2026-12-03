@@ -84,50 +84,85 @@ has 3 hours to get from Kuala Lumpur to Shah Alam.
 | `cli.py` | Command-line interface and interactive menu |
 | `web.py`, `index.html` | Optional web page using the same logic |
 | `test_planner.py` | 24 unit tests |
+| `docs/test-results.png` | Screenshot of the tests passing |
 
 ## Time
 
-<!-- TODO (fill in yourself, honestly): -->
-- Estimated before starting: **TODO**
-- Actual time: **TODO**
+- **Estimated before starting:** about 2 hours, the time suggested in the brief.
+- **Actual time:** about 30 minutes to get a working, tested version on
+  GitHub (started around 6:20 p.m. and pushed around 6:50 p.m. Malaysia
+  time on 3 December), plus extra time afterwards to read through the code
+  and fill in this README.
+
+It took much less than estimated because Claude wrote the first full
+version of the code and tests, and my time went into running it,
+pushing it and reviewing it.
 
 ## AI tools I used
 
-<!-- TODO: edit so this matches what you actually did -->
-- **Claude (Claude Code)**: reading the brief, planning the structure,
-  writing the first version of the code and tests, and reviewing edge cases.
-- **TODO**: any other tool you used, and for what.
+- **Claude:** reading the brief and summarising the tasks, planning the
+  structure, writing the code, tests and README, and explaining how the
+  code works.
+- **Claude:** step-by-step guidance for pushing the project to GitHub
+  from VS Code.
+- **VS Code and Git:** running the program and tests, and pushing the code.
 
 ## My 3 most useful prompts
 
-<!-- TODO: copy in 3 prompts you actually wrote in your chat history -->
-1. TODO
-2. TODO
-3. TODO
+1. "Lets work on this, help me to complete all the task" (with the
+   assessment PDF attached). This gave Claude the full brief, so it could
+   plan all four parts at once.
+2. "provide me as a zip file first then we push it manually on github,
+   assist me step by step". This got me the code as a zip I could run
+   first, and then a guided push that I did myself.
+3. "Complete all the task left for me and provide it to me and let me
+   review it". This made Claude finish the remaining parts and hand them
+   back to me for review, instead of submitting anything for me.
 
 ## One thing the AI got wrong
 
-<!-- TODO: describe a real one from your own session. An example of the
-     kind of thing to look for: the first version of print_schedule looked
-     up each visit's position with visits.index(visit), which compares
-     dictionaries by value, so two identical records would get the same
-     key. It was changed to look up by object identity instead. -->
-TODO
+Claude's first draft of this README said I had "worked the sample data
+out by hand first" to check the results. I hadn't done that. When I
+described to Claude how I had actually tested the app, the draft didn't
+match, so we removed the claim. The lesson is to read everything the AI
+writes about *me*, not just the code, because it can describe work I
+didn't do.
 
 ## How I checked the AI's code works
 
-- **Unit tests** (`python -m unittest -v`, 24 tests): the exact expected
-  flags for the sample data, plus edge cases such as exactly 60 vs 59
-  minutes, touching visits, one long visit overlapping two others,
-  impossible dates, duplicate ids, input in random order, and Done/Late
-  being saved between runs.
-- **Worked the sample data out by hand first** (the table above) and
-  compared it with the program's output.
-- **Ran every CLI command** including bad input (`mark 99 done`,
-  `mark 1 finished`) to check the error messages.
-- **Opened the web page** and clicked Done/Late to check the summary
-  updates.
-- TODO: anything else you did yourself.
+- **Unit tests:** I ran `python -m unittest -v`. The 24 tests cover the
+  expected flags for the sample data, plus edge cases such as exactly 60
+  vs 59 minutes between cities, back-to-back visits, one long visit
+  overlapping two others, impossible dates, duplicate ids, input in
+  random order, and Done/Late being saved between runs.
+  All 24 tests passed on my own computer (Windows, VS Code terminal):
+
+  ![All 24 unit tests passing](docs/test-results.png)
+
+  The tests are in four groups:
+  - **SampleDataTests (7):** run the real `visits.json` and check the
+    exact answers: visits 1 and 2 overlap, visit 3 has only 30 min to
+    reach Kampar, visit 7 is invalid, and nothing else is flagged. They
+    also check the schedule is sorted and the daily summary counts.
+  - **ValidationTests (7):** feed in bad records (wrong date format,
+    30 February, missing or empty fields, duplicate ids, a visit that ends
+    when it starts) and check each one is flagged as INVALID, and that
+    invalid records are not used in the overlap check.
+  - **OverlapAndTravelTests (6):** edge cases for the two scheduling
+    rules: exactly 60 min is fine but 59 min is flagged, one long visit
+    can overlap two others, different staff never clash, "Ipoh" and
+    " ipoh " count as the same city, and file order doesn't matter.
+  - **StatusTests (4):** marking Done/Late works in any letter case,
+    unknown statuses and visit ids are rejected, and a mark is saved to
+    `status.json` so it is remembered next time. (That last test prints
+    "Visit 1 marked as Late." in the output, which is expected.)
+
+- **Ran the commands myself:** `schedule`, `flags`, `mark` and `summary`,
+  and checked the output against the table at the top of this README
+  (visits 1 and 2 overlap, visit 3 has only 30 minutes of travel, and
+  visit 7 is invalid).
+- **Opened the web page** several times, clicked Done and Late, and
+  checked that the daily summary updated.
 
 ## What I would improve with more time
 
