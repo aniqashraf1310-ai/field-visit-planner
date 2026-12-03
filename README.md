@@ -29,7 +29,7 @@ python cli.py reset           # clear all Done/Late marks
 python cli.py schedule --file my_visits.json
 
 # Web page (bonus)
-python web.py                 # then open http://localhost:8000  (Ctrl+C to stop)
+python web.py                 # then open http://127.0.0.1:8000  (Ctrl+C to stop)
 
 # Tests
 python -m unittest -v
@@ -70,6 +70,15 @@ original `visits.json` is never changed.
 - **Reset marks** clears every Done/Late mark (with Undo).
 
 The page works on a phone screen too.
+
+**Look and feel:** a teal-green gradient banner with slowly floating
+shapes, a different colour for each summary card, a colour for each
+person (used on the timeline and in the lists), striped orange bars for
+problem visits, chunky buttons that "press in" when clicked, and a
+progress bar for each day in the summary. Animations are switched off for
+anyone who has turned off motion in their computer's settings
+(`prefers-reduced-motion`). Everything is plain CSS inside `index.html`,
+with no images, fonts or libraries to download.
 
 ## What it finds in the sample data
 
@@ -115,6 +124,13 @@ has 3 hours to get from Kuala Lumpur to Shah Alam.
   than written into `visits.json`, so the original data is never changed
   and deleting that file undoes every addition. A new visit gets the next
   free id (biggest id + 1).
+- **The web server handles each connection in its own thread**
+  (`ThreadingHTTPServer`). Browsers open spare connections and leave them
+  idle; the basic one-at-a-time `HTTPServer` waited on those, which made
+  the page slow to load. A lock makes sure only one request reads or
+  writes the JSON files at a time. The address printed is `127.0.0.1`
+  rather than `localhost`, because on Windows `localhost` can try IPv6
+  first and add a delay.
 - **The browser only checks that the form boxes are filled in.** The real
   checks happen on the server in `planner.py`, so there is one set of rules
   and nobody can get around it by changing the page.
@@ -128,7 +144,7 @@ has 3 hours to get from Kuala Lumpur to Shah Alam.
 | `cli.py` | Command-line interface and interactive menu |
 | `web.py` | Small web server: sends data to the page, saves marks and added visits |
 | `index.html` | The interactive page (HTML, CSS and JavaScript in one file) |
-| `test_planner.py` | 31 unit tests |
+| `test_planner.py` | 32 unit tests |
 | `docs/test-results.png` | Screenshot of the tests passing |
 | `docs/web-page.png` | Screenshot of the web page |
 | `status.json`, `added_visits.json` | Created when you use the app; not in Git |
@@ -180,14 +196,14 @@ didn't do.
 
 ## How I checked the AI's code works
 
-- **Unit tests:** I ran `python -m unittest -v`. The 31 tests cover the
+- **Unit tests:** I ran `python -m unittest -v`. The 32 tests cover the
   expected flags for the sample data, plus edge cases such as exactly 60
   vs 59 minutes between cities, back-to-back visits, one long visit
   overlapping two others, impossible dates, duplicate ids, input in
   random order, and Done/Late being saved between runs.
-  All 31 tests passed on my own computer (Windows, VS Code terminal):
+  All 32 tests passed on my own computer (Windows, VS Code terminal):
 
-  ![All 31 unit tests passing](docs/test-results.png)
+  ![All 32 unit tests passing](docs/test-results.png)
 
   The tests are in five groups:
   - **SampleDataTests (7):** run the real `visits.json` and check the
@@ -207,10 +223,11 @@ didn't do.
     unknown statuses and visit ids are rejected, and a mark is saved to
     `status.json` so it is remembered next time. (That last test prints
     "Visit 1 marked as Late." in the output, which is expected.)
-  - **WebPageTests (6):** every flag type has an explanation, new ids
+  - **WebPageTests (7):** every flag type has an explanation, new ids
     are biggest + 1, a good new visit is saved (and `visits.json` is not
     touched), bad ones are refused, a new visit that clashes is flagged
-    as an overlap, and only added visits can be removed. These tests use
+    as an overlap, only added visits can be removed, and the server
+    still answers while another connection sits idle. These tests use
     temporary files, so they never change your real data.
 
 - **Ran the commands myself:** `schedule`, `flags`, `mark` and `summary`,

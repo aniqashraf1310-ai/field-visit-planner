@@ -1,8 +1,11 @@
 """Tests for the Field Visit Planner. Run with: python -m unittest -v"""
 import json
 import os
+import socket
 import tempfile
+import threading
 import unittest
+import urllib.request
 
 import cli
 import planner
@@ -228,6 +231,21 @@ class WebPageTests(unittest.TestCase):
         self.assertEqual(cli.load_statuses(web.STATUS_FILE), {})  # its mark is gone too
         with self.assertRaises(ValueError):
             web.remove_visit({"id": 1})
+
+    def test_page_loads_while_another_connection_is_idle(self):
+        # Browsers open spare connections and leave them idle. The server
+        # must still answer other requests straight away.
+        server = web.make_server(port=0)          # port 0: pick any free port
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        idle = socket.create_connection(("127.0.0.1", port))
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=3) as res:
+                self.assertEqual(res.status, 200)
+        finally:
+            idle.close()
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

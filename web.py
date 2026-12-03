@@ -1,6 +1,6 @@
 """Field Visit Planner: interactive web page (bonus).
 
-Run:  python web.py   then open http://localhost:8000
+Run:  python web.py   then open http://127.0.0.1:8000
 Uses only the Python standard library. Every rule (validation, overlap,
 travel, summary) comes from planner.py; this file only reads and saves
 files and passes data to and from the page.
@@ -12,7 +12,8 @@ Files it uses:
 """
 import json
 import os
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import cli
 import planner
@@ -23,6 +24,11 @@ ADDED_FILE = os.path.join(HERE, "added_visits.json")
 STATUS_FILE = os.path.join(HERE, "status.json")
 PORT = 8000
 MAX_BODY_BYTES = 10_000  # a form is tiny; refuse anything bigger
+
+# The server handles each browser connection in its own thread (see the
+# bottom of this file). This lock makes sure only one action at a time reads
+# and writes the JSON files, so two quick clicks can't overwrite each other.
+FILE_LOCK = threading.Lock()
 
 
 def save_json(path, data):
@@ -130,10 +136,13 @@ class Handler(BaseHTTPRequestHandler):
                 data = f.read()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
         elif self.path == "/api/state":
-            self.send_json(200, build_state())
+            with FILE_LOCK:
+                state = build_state()
+            self.send_json(200, state)
         else:
             self.send_json(404, {"error": "Not found"})
 
@@ -148,7 +157,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(body, dict):
                 raise ValueError("Expected a JSON object")
-            state = action(body)
+            with FILE_LOCK:
+                state = action(body)
         except (ValueError, TypeError) as e:
             return self.send_json(400, {"error": str(e)})
         self.send_json(200, state)
@@ -157,6 +167,16 @@ class Handler(BaseHTTPRequestHandler):
         pass  # keep the terminal quiet
 
 
+def make_server(port=PORT):
+    """ThreadingHTTPServer, not HTTPServer: browsers open extra connections
+    in advance and leave them idle. A one-at-a-time server waits on such an
+    idle connection, so the page took seconds to load. With threads, each
+    connection gets its own thread and nothing waits."""
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
 if __name__ == "__main__":
-    print(f"Field Visit Planner running at http://localhost:{PORT}  (Ctrl+C to stop)")
-    HTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    # 127.0.0.1 rather than "localhost": on Windows, localhost can try IPv6
+    # first, which this server doesn't listen on, and that adds a delay.
+    print(f"Field Visit Planner running at http://127.0.0.1:{PORT}  (Ctrl+C to stop)")
+    make_server().serve_forever()
