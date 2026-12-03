@@ -3,3 +3,4 @@ __pycache__/
 status.json
 .venv/
 .DS_Store
+added_visits.json

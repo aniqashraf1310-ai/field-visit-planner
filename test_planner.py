@@ -6,6 +6,7 @@ import unittest
 
 import cli
 import planner
+import web
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -130,6 +131,13 @@ class OverlapAndTravelTests(unittest.TestCase):
                                    end="2026-12-08 11:00")]
         self.assertEqual(planner.analyse(visits), {})
 
+    def test_overlap_in_another_city_is_not_also_travel(self):
+        # Visit 2 starts before visit 1 ends, in a different city. That is an
+        # overlap, not "-30 minutes" of travel time.
+        visits = [visit(1), visit(2, city="Kampar", start="2026-12-08 09:30",
+                                   end="2026-12-08 10:30")]
+        self.assertEqual(kinds(planner.analyse(visits), 2), ["OVERLAP"])
+
     def test_input_order_does_not_matter(self):
         visits = [visit(2, city="Kampar", start="2026-12-08 10:30",
                         end="2026-12-08 11:00"), visit(1)]
@@ -158,6 +166,68 @@ class StatusTests(unittest.TestCase):
             cli.main(["--status", status_file, "mark", "1", "late"])
             with open(status_file) as f:
                 self.assertEqual(json.load(f), {"1": "Late"})
+
+
+class WebPageTests(unittest.TestCase):
+    """The helpers behind the interactive web page."""
+
+    def setUp(self):
+        # Point web.py at temporary files, so the real ones are not touched.
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = (web.VISITS_FILE, web.ADDED_FILE, web.STATUS_FILE)
+        web.VISITS_FILE = os.path.join(self.tmp.name, "visits.json")
+        web.ADDED_FILE = os.path.join(self.tmp.name, "added_visits.json")
+        web.STATUS_FILE = os.path.join(self.tmp.name, "status.json")
+        web.save_json(web.VISITS_FILE, [visit(1)])
+
+    def tearDown(self):
+        web.VISITS_FILE, web.ADDED_FILE, web.STATUS_FILE = self.old
+        self.tmp.cleanup()
+
+    def form(self, **changes):
+        fields = {"staff": "Ali", "client": "New Client", "city": "Ipoh",
+                  "start": "2026-12-08 13:00", "end": "2026-12-08 14:00"}
+        fields.update(changes)
+        return fields
+
+    def test_flag_kind_and_help(self):
+        flags = planner.analyse(planner.load_visits(os.path.join(HERE, "visits.json")))
+        kinds_found = {planner.flag_kind(m) for messages in flags.values() for m in messages}
+        self.assertEqual(kinds_found, {"OVERLAP", "TRAVEL", "INVALID"})
+        for kind in kinds_found:
+            self.assertIn(kind, planner.FLAG_HELP)
+
+    def test_next_id(self):
+        self.assertEqual(planner.next_id([visit(3), visit(8)]), 9)
+        self.assertEqual(planner.next_id([]), 1)
+
+    def test_add_visit_is_saved_with_new_id(self):
+        state = web.add_visit(self.form())
+        self.assertEqual(state["new_id"], 2)
+        self.assertEqual([v["id"] for v in cli.load_added(web.ADDED_FILE)], [2])
+        # The original file is never changed.
+        self.assertEqual(len(planner.load_visits(web.VISITS_FILE)), 1)
+
+    def test_add_visit_rejects_bad_input(self):
+        with self.assertRaises(ValueError):
+            web.add_visit(self.form(end="2026-12-08 12:00"))   # ends before it starts
+        with self.assertRaises(ValueError):
+            web.add_visit(self.form(client="   "))
+        self.assertEqual(cli.load_added(web.ADDED_FILE), [])
+
+    def test_added_visit_is_checked_for_overlap(self):
+        web.add_visit(self.form(start="2026-12-08 09:30", end="2026-12-08 10:30"))
+        flags = planner.analyse(web.all_visits())
+        self.assertEqual(kinds(flags, 2), ["OVERLAP"])
+
+    def test_only_added_visits_can_be_removed(self):
+        web.add_visit(self.form())
+        web.mark_visit({"id": 2, "status": "Done"})
+        web.remove_visit({"id": 2})
+        self.assertEqual(cli.load_added(web.ADDED_FILE), [])
+        self.assertEqual(cli.load_statuses(web.STATUS_FILE), {})  # its mark is gone too
+        with self.assertRaises(ValueError):
+            web.remove_visit({"id": 1})
 
 
 if __name__ == "__main__":

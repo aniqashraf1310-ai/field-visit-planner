@@ -5,81 +5,496 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Field Visit Planner</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f6f7f9; color: #1d2330; }
-  main { max-width: 900px; margin: 0 auto; }
-  h1 { margin: 0 0 4px; }
-  .hint { color: #5b6475; margin: 0 0 20px; }
-  section { background: #fff; border: 1px solid #dde1e7; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }
+  /* Colours in one place, so they are easy to change. */
+  :root {
+    --ink: #111; --muted: #6b6b6b; --line: #e6e6e6; --bg: #fff; --soft: #f6f6f4;
+    --accent: #f29a1f; --accent-soft: #fff4e3;
+    --done: #1a7f37; --late: #c0392b; --invalid: #c0392b;
+    --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; background: var(--bg); color: var(--ink); }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1; letter-spacing: -0.03em; margin: 8px 0 8px; font-weight: 900; }
+  h2 { font-size: 20px; margin: 0 0 12px; letter-spacing: -0.01em; }
+  .label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .intro { color: var(--muted); margin: 0 0 24px; max-width: 60ch; }
+  section { margin-bottom: 36px; }
+  button, input, select { font: inherit; font-size: 14px; }
+  button { cursor: pointer; border: 1px solid var(--ink); background: var(--bg); color: var(--ink); padding: 6px 12px; border-radius: 999px; }
+  button:hover { background: var(--ink); color: var(--bg); }
+  button.primary { background: var(--ink); color: var(--bg); }
+  button.primary:hover { background: var(--accent); border-color: var(--accent); color: var(--ink); }
+  button.link { border: 0; padding: 0; background: none; text-decoration: underline; color: inherit; border-radius: 0; }
+  button.link:hover { color: var(--accent); background: none; }
+  input, select { padding: 7px 10px; border: 1px solid #cfcfcf; border-radius: 6px; background: var(--bg); color: var(--ink); min-width: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Summary cards: click one to filter the list. */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .card { text-align: left; border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: var(--bg); color: var(--ink); }
+  .card:hover { border-color: var(--ink); background: var(--bg); color: var(--ink); }
+  .card.active { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--soft); }
+  .card .num { display: block; font-size: 34px; font-weight: 900; letter-spacing: -0.03em; margin-top: 6px; }
+  .card.warn .num { color: var(--accent); }
+
+  /* Filter bar */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 0; }
+  .toolbar input[type=search] { flex: 1 1 180px; }
+  .toolbar .spacer { flex: 1; }
+
+  /* Add-visit form */
+  #addForm { border: 1px solid var(--ink); border-radius: 10px; padding: 16px; margin-top: 16px; }
+  #addForm[hidden] { display: none; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .grid label { display: flex; flex-direction: column; gap: 4px; }
+  .form-actions { display: flex; gap: 8px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+  .form-error { color: var(--invalid); white-space: pre-line; }
+
+  /* Timeline: one row per person, one bar per visit. */
+  .day { margin-bottom: 18px; }
+  .tl { overflow-x: auto; }
+  .tl-inner { min-width: 560px; }
+  .tl-scale, .tl-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; }
+  .tl-scale .ticks { position: relative; height: 18px; }
+  .tl-scale .ticks span { position: absolute; transform: translateX(-50%); }
+  .tl-row { border-top: 1px solid var(--line); }
+  .tl-row .name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
+  .lane { position: relative; height: 100%; }
+  .bar { position: absolute; height: 24px; border-radius: 4px; padding: 0 6px; font-size: 12px; line-height: 22px;
+         overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: var(--soft); border: 1px solid #bdbdbd; color: var(--ink); }
+  .bar:hover { background: var(--ink); color: var(--bg); }
+  .bar.flagged { border: 2px solid var(--accent); background: var(--accent-soft); line-height: 20px; }
+  .bar.Done { opacity: 0.55; text-decoration: line-through; }
+  .bar.Late { border-color: var(--late); }
+  .tl-note { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+  /* Schedule tables */
+  .person { margin-bottom: 24px; }
+  .person h3 { margin: 0 0 6px; font-size: 18px; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eef0f3; vertical-align: top; }
-  th { font-size: 13px; color: #5b6475; }
-  tr.flagged td { background: #fff6e5; }
-  .flag { display: block; font-size: 13px; color: #9a4a00; }
-  .flag.invalid { color: #b3261e; }
-  .status { font-weight: 600; }
-  .Done { color: #1a7f37; } .Late { color: #b3261e; } .Pending { color: #5b6475; }
-  button { font: inherit; font-size: 13px; padding: 3px 8px; margin-right: 4px; cursor: pointer; }
-  #error { color: #b3261e; }
-  @media (max-width: 640px) { th:nth-child(2), td:nth-child(2) { display: none; } }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+  th { font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 400; }
+  tr.flagged td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  tr.flash td { animation: flash 2s ease-out; }
+  @keyframes flash { from { background: var(--accent-soft); } to { background: transparent; } }
+  .time { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+  .tag { font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; border: 1px solid var(--muted); color: var(--muted); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+
+  /* Flag chips and the explanation box that opens under a row. */
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .chip { font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; padding: 2px 8px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--ink); }
+  .chip.INVALID { border-color: var(--invalid); color: var(--invalid); background: #fdecea; }
+  .chip:hover, .chip[aria-expanded=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .explain td { background: var(--soft); border-bottom: 1px solid var(--line); }
+  .explain p { margin: 4px 0; }
+  .explain .msg { font-family: var(--mono); font-size: 12px; }
+
+  /* Done / Late / Pending switch */
+  .seg { display: inline-flex; border: 1px solid var(--ink); border-radius: 999px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 4px 10px; font-size: 13px; }
+  .seg button + button { border-left: 1px solid var(--ink); }
+  .seg button[aria-pressed=true].Done { background: var(--done); color: #fff; }
+  .seg button[aria-pressed=true].Late { background: var(--late); color: #fff; }
+  .seg button[aria-pressed=true].Pending { background: var(--ink); color: var(--bg); }
+  .empty { color: var(--muted); padding: 16px 0; }
+
+  /* Small message at the bottom of the screen, with Undo. */
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+           padding: 10px 16px; border-radius: 999px; font-size: 14px; display: flex; gap: 12px; align-items: center;
+           max-width: calc(100% - 32px); }
+  #toast[hidden] { display: none; }
+  #toast button { border-color: var(--bg); color: var(--bg); background: transparent; padding: 2px 10px; }
+  #error { color: var(--invalid); }
+
+  @media (max-width: 640px) {
+    .hide-sm { display: none; }
+    .toolbar .spacer { display: none; }
+    th, td { padding: 8px 4px; }
+    .time { white-space: normal; font-size: 12px; }
+    .seg button { padding: 4px 7px; font-size: 12px; }
+  }
 </style>
 </head>
 <body>
 <main>
+  <div class="label">Schedule · problems · status</div>
   <h1>Field Visit Planner</h1>
-  <p class="hint">Highlighted rows have a problem. Use the buttons to mark a visit as Done or Late.</p>
-  <p id="error"></p>
-  <div id="staff"></div>
+  <p class="intro">See who is visiting which client and when. Problems are marked in orange: click one to see what it means.
+     Mark visits Done or Late as they happen, and add new visits with the form.</p>
+  <p id="error" role="alert"></p>
+
+  <section>
+    <div class="cards" id="cards"></div>
+    <div class="toolbar">
+      <select id="fStaff" aria-label="Filter by person"></select>
+      <select id="fDay" aria-label="Filter by date"></select>
+      <input id="fText" type="search" placeholder="Search client, city or visit #" aria-label="Search">
+      <button class="link" id="clearFilters">Clear filters</button>
+      <span class="spacer"></span>
+      <button id="resetMarks">Reset marks</button>
+      <button class="primary" id="toggleForm" aria-expanded="false" aria-controls="addForm">+ Add visit</button>
+    </div>
+
+    <form id="addForm" hidden novalidate>
+      <h2>Add a visit</h2>
+      <div class="grid">
+        <label><span class="label">Person</span><input name="staff" list="staffList" required maxlength="60"></label>
+        <label><span class="label">Client</span><input name="client" required maxlength="80"></label>
+        <label><span class="label">City</span><input name="city" list="cityList" required maxlength="60"></label>
+        <label><span class="label">Date</span><input name="date" type="date" required></label>
+        <label><span class="label">Start</span><input name="startTime" type="time" required></label>
+        <label><span class="label">End</span><input name="endTime" type="time" required></label>
+      </div>
+      <datalist id="staffList"></datalist>
+      <datalist id="cityList"></datalist>
+      <div class="form-actions">
+        <button class="primary" type="submit">Save visit</button>
+        <button type="button" id="cancelForm">Cancel</button>
+        <span class="form-error" id="formError" role="alert"></span>
+      </div>
+    </form>
+  </section>
+
+  <section>
+    <h2>Timeline</h2>
+    <div id="timeline"></div>
+  </section>
+
+  <section>
+    <h2>Schedules</h2>
+    <div id="staff"></div>
+  </section>
+
   <section>
     <h2>Daily summary</h2>
     <table id="summary"></table>
   </section>
 </main>
+<div id="toast" role="status" hidden><span id="toastText"></span><button id="toastUndo" hidden>Undo</button></div>
+
 <script>
+// ---------- Page state ----------
+let state = null;                 // the last data received from the server
+const filters = { staff: "", day: "", text: "", view: "all" };
+const openFlags = new Set();      // ids of rows whose explanation is open
+
+const $ = id => document.getElementById(id);
+
+// Make text safe to put inside HTML.
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 
-function render(state) {
-  document.getElementById("staff").innerHTML = state.staff.map(group => `
-    <section>
-      <h2>${esc(group.name)}</h2>
-      <table>
-        <tr><th>Time</th><th>City</th><th>Client</th><th>Status</th><th></th></tr>
-        ${group.visits.map(v => `
-          <tr class="${v.flags.length ? "flagged" : ""}">
-            <td>${esc(v.start)}<br>to ${esc(v.end)}</td>
-            <td>${esc(v.city)}</td>
-            <td>${esc(v.client)} <small>(#${esc(v.id)})</small>
-              ${v.flags.map(f => `<span class="flag ${f.startsWith("INVALID") ? "invalid" : ""}">⚠ ${esc(f)}</span>`).join("")}</td>
-            <td class="status ${esc(v.status)}">${esc(v.status)}</td>
-            <td>${["Done", "Late", "Pending"].map(s =>
-                `<button onclick="mark(${Number(v.id)}, '${s}')">${s}</button>`).join("")}</td>
-          </tr>`).join("")}
-      </table>
-    </section>`).join("");
+// "2026-12-08 09:30" -> minutes since midnight (570). null if unreadable.
+function minutes(value) {
+  const m = /(\d\d):(\d\d)$/.exec(value || "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
 
-  document.getElementById("summary").innerHTML =
+// Every visit as one flat list, each with its person's name.
+function allRows() {
+  return state.staff.flatMap(g => g.visits.map(v => ({ ...v, person: g.name })));
+}
+
+// Person, date and search filters (the cards use these too).
+function matchesFilters(v) {
+  const text = filters.text.toLowerCase();
+  return (!filters.staff || v.person === filters.staff) &&
+         (!filters.day || v.day === filters.day) &&
+         (!text || `${v.client} ${v.city} ${v.person} #${v.id}`.toLowerCase().includes(text));
+}
+
+// The card that is selected (All, Done, Late, Pending or Problems).
+function matchesView(v) {
+  if (filters.view === "all") return true;
+  if (filters.view === "flagged") return v.flags.length > 0;
+  return v.status === filters.view;
+}
+
+// ---------- Drawing the page ----------
+function render() {
+  const rows = allRows().filter(matchesFilters);
+  renderCards(rows);
+  renderFilters();
+  renderTimeline(rows.filter(matchesView));
+  renderTables(rows.filter(matchesView));
+  renderSummary();
+}
+
+function renderCards(rows) {
+  const count = test => rows.filter(test).length;
+  const cards = [
+    ["all", "Visits", rows.length],
+    ["Done", "Done", count(v => v.status === "Done")],
+    ["Late", "Late", count(v => v.status === "Late")],
+    ["Pending", "Pending", count(v => v.status === "Pending")],
+    ["flagged", "Need attention", count(v => v.flags.length > 0)],
+  ];
+  $("cards").innerHTML = cards.map(([view, label, n]) => `
+    <button class="card ${view === "flagged" && n ? "warn" : ""} ${filters.view === view ? "active" : ""}"
+            data-action="view" data-view="${view}" aria-pressed="${filters.view === view}">
+      <span class="label">${label}</span><span class="num">${n}</span>
+    </button>`).join("");
+}
+
+function renderFilters() {
+  const names = state.staff.map(g => g.name);
+  const days = [...new Set(allRows().map(v => v.day))].sort();
+  const cities = [...new Set(allRows().map(v => v.city).filter(Boolean))].sort();
+  const options = (all, list, chosen) => `<option value="">${all}</option>` +
+    list.map(x => `<option ${x === chosen ? "selected" : ""}>${esc(x)}</option>`).join("");
+  $("fStaff").innerHTML = options("Everyone", names, filters.staff);
+  $("fDay").innerHTML = options("All dates", days, filters.day);
+  $("staffList").innerHTML = names.map(n => `<option value="${esc(n)}">`).join("");
+  $("cityList").innerHTML = cities.map(c => `<option value="${esc(c)}">`).join("");
+}
+
+function renderTimeline(rows) {
+  const days = [...new Set(rows.map(v => v.day))].filter(d => d !== "Unknown date").sort();
+  if (!days.length) { $("timeline").innerHTML = `<p class="empty">Nothing to show.</p>`; return; }
+  $("timeline").innerHTML = days.map(day => {
+    const dayRows = rows.filter(v => v.day === day);
+    // Only draw visits whose times make sense (invalid ones are listed below the chart).
+    const drawable = dayRows.filter(v => !v.flags.some(f => f.kind === "INVALID"));
+    const skipped = dayRows.length - drawable.length;
+    // Chart runs from the earliest start to the latest end, in whole hours.
+    const from = Math.floor(Math.min(...drawable.map(v => minutes(v.start)), 9 * 60) / 60) * 60;
+    const to = Math.ceil(Math.max(...drawable.map(v => minutes(v.end)), 17 * 60) / 60) * 60;
+    const pct = m => ((m - from) / (to - from)) * 100;
+    const ticks = [];
+    for (let m = from; m < to; m += 60) ticks.push(`<span style="left:${pct(m)}%">${String(m / 60).padStart(2, "0")}:00</span>`);
+    const people = [...new Set(drawable.map(v => v.person))];
+    return `<div class="day">
+      <div class="label">${esc(day)}</div>
+      <div class="tl"><div class="tl-inner">
+        <div class="tl-scale"><span></span><div class="ticks label">${ticks.join("")}</div></div>
+        ${people.map(p => {
+          // Put each bar on the first track (line) where it fits. Visits that
+          // overlap end up on separate tracks, so the clash is easy to see.
+          const trackEnds = [];
+          const placed = drawable.filter(v => v.person === p)
+            .sort((a, b) => minutes(a.start) - minutes(b.start))
+            .map(v => {
+              let track = trackEnds.findIndex(end => end <= minutes(v.start));
+              if (track < 0) track = trackEnds.length;
+              trackEnds[track] = minutes(v.end);
+              return { v, track };
+            });
+          return `<div class="tl-row" style="height:${8 + trackEnds.length * 28}px">
+            <div class="name">${esc(p)}</div><div class="lane">
+            ${placed.map(({ v, track }) => {
+              const left = pct(minutes(v.start)), width = pct(minutes(v.end)) - left;
+              return `<button class="bar ${v.flags.length ? "flagged" : ""} ${esc(v.status)}"
+                       style="left:${left}%;width:${width}%;top:${4 + track * 28}px"
+                       data-action="goto" data-id="${esc(v.id)}"
+                       title="#${esc(v.id)} ${esc(v.client)}, ${esc(v.city)}, ${esc(v.start.slice(11))}–${esc(v.end.slice(11))} (${esc(v.status)})">
+                       ${esc(v.client)}</button>`;
+            }).join("")}
+            </div></div>`;
+        }).join("")}
+      </div></div>
+      ${skipped ? `<p class="tl-note">${skipped} visit(s) with a bad record can't be drawn. See the list below.</p>` : ""}
+    </div>`;
+  }).join("");
+}
+
+function renderTables(rows) {
+  const people = [...new Set(rows.map(v => v.person))];
+  if (!people.length) { $("staff").innerHTML = `<p class="empty">No visits match these filters.</p>`; return; }
+  $("staff").innerHTML = people.map(person => `
+    <div class="person">
+      <h3>${esc(person)}</h3>
+      <table>
+        <tr><th>Time</th><th class="hide-sm">City</th><th>Client</th><th>Status</th></tr>
+        ${rows.filter(v => v.person === person).map(rowHtml).join("")}
+      </table>
+    </div>`).join("");
+}
+
+function rowHtml(v) {
+  const hasId = Number.isInteger(v.id);
+  const open = openFlags.has(v.id);
+  const kinds = [...new Set(v.flags.map(f => f.kind))];   // one chip per kind of problem
+  const statusSwitch = hasId ? `<div class="seg" role="group" aria-label="Status of visit ${v.id}">
+      ${state.statuses.map(s => `<button class="${s}" data-action="mark" data-id="${v.id}" data-status="${s}"
+        aria-pressed="${v.status === s}">${s}</button>`).join("")}</div>` : esc(v.status);
+  let html = `
+    <tr id="row-${esc(v.id)}" class="${v.flags.length ? "flagged" : ""}">
+      <td class="time">${esc(v.start)}<br>${esc(v.end)}</td>
+      <td class="hide-sm">${esc(v.city)}</td>
+      <td>${esc(v.client)} <small>#${esc(v.id)}</small>${v.added ? `<span class="tag">ADDED</span>` : ""}
+        ${kinds.length ? `<div class="chips">${kinds.map(k =>
+          `<button class="chip ${esc(k)}" data-action="flags" data-id="${esc(v.id)}" aria-expanded="${open}">⚠ ${esc(state.help[k]?.title || k)}</button>`).join("")}</div>` : ""}
+        ${v.added ? `<div><button class="link" data-action="remove" data-id="${v.id}">Remove</button></div>` : ""}
+      </td>
+      <td>${statusSwitch}</td>
+    </tr>`;
+  if (open) {
+    html += `<tr class="explain"><td colspan="4">${v.flags.map(f => {
+      const help = state.help[f.kind] || {};
+      return `<p><strong>${esc(help.title || f.kind)}.</strong> ${esc(help.explain || "")}</p>
+              <p class="msg">${esc(f.message)}</p>
+              <p><span class="label">How to fix</span> ${esc(help.fix || "")}</p>`;
+    }).join("<hr>")}</td></tr>`;
+  }
+  return html;
+}
+
+function renderSummary() {
+  $("summary").innerHTML =
     "<tr><th>Day</th><th>Total</th><th>Done</th><th>Late</th><th>Flagged</th></tr>" +
     Object.entries(state.summary).map(([day, r]) =>
       `<tr><td>${esc(day)}</td><td>${r.total}</td><td>${r.done}</td><td>${r.late}</td><td>${r.flagged}</td></tr>`
     ).join("");
 }
 
+// ---------- Talking to the server ----------
 async function load() {
   const res = await fetch("/api/state");
-  render(await res.json());
+  state = await res.json();
+  render();
 }
 
-async function mark(id, status) {
-  const res = await fetch("/api/mark", {
+// Send an action to web.py. Returns true if it worked.
+async function post(path, data) {
+  const res = await fetch(path, {
     method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({id, status}),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
   });
   const body = await res.json();
-  document.getElementById("error").textContent = res.ok ? "" : body.error;
-  if (res.ok) render(body);
+  if (!res.ok) { $("error").textContent = body.error; return { ok: false, error: body.error }; }
+  $("error").textContent = "";
+  state = body;
+  render();
+  return { ok: true, body };
 }
+
+// ---------- Small helpers for the UI ----------
+let toastTimer;
+function toast(text, undo) {
+  $("toastText").textContent = text;
+  $("toastUndo").hidden = !undo;
+  $("toastUndo").onclick = () => { $("toast").hidden = true; undo(); };
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 5000);
+}
+
+// Scroll to a visit's row and make it flash.
+function showRow(id) {
+  const row = $("row-" + id);
+  if (!row) return;
+  row.scrollIntoView({ behavior: "smooth", block: "center" });
+  row.classList.remove("flash");
+  void row.offsetWidth;            // restart the animation
+  row.classList.add("flash");
+}
+
+function clearFilters() {
+  Object.assign(filters, { staff: "", day: "", text: "", view: "all" });
+  $("fText").value = "";
+}
+
+function findVisit(id) { return allRows().find(v => v.id === id); }
+
+// ---------- Buttons (one listener handles every data-action button) ----------
+document.addEventListener("click", async e => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const id = Number(el.dataset.id);
+  switch (el.dataset.action) {
+    case "view":
+      filters.view = el.dataset.view;
+      render();
+      break;
+    case "flags":
+      openFlags.has(id) ? openFlags.delete(id) : openFlags.add(id);
+      render();
+      break;
+    case "goto":
+      if (findVisit(id)?.flags.length) openFlags.add(id);
+      render();
+      showRow(id);
+      break;
+    case "mark": {
+      const before = findVisit(id).status;
+      const status = el.dataset.status;
+      if (before === status) break;
+      if ((await post("/api/mark", { id, status })).ok) {
+        toast(`Visit ${id} marked ${status}`, () => post("/api/mark", { id, status: before }));
+      }
+      break;
+    }
+    case "remove": {
+      const v = findVisit(id);
+      if ((await post("/api/remove", { id })).ok) toast(`Visit ${id} (${v.client}) removed`);
+      break;
+    }
+  }
+});
+
+$("fStaff").addEventListener("change", e => { filters.staff = e.target.value; render(); });
+$("fDay").addEventListener("change", e => { filters.day = e.target.value; render(); });
+$("fText").addEventListener("input", e => { filters.text = e.target.value.trim(); render(); });
+$("clearFilters").addEventListener("click", () => { clearFilters(); render(); });
+
+$("resetMarks").addEventListener("click", async () => {
+  const before = Object.fromEntries(allRows().filter(v => v.status !== "Pending").map(v => [v.id, v.status]));
+  if (!Object.keys(before).length) return toast("Nothing to reset");
+  if ((await post("/api/reset", {})).ok) {
+    // Undo puts each mark back one by one.
+    toast("All marks cleared", async () => {
+      for (const [id, status] of Object.entries(before)) await post("/api/mark", { id: Number(id), status });
+    });
+  }
+});
+
+// ---------- Add-visit form ----------
+function showForm(show) {
+  $("addForm").hidden = !show;
+  $("toggleForm").setAttribute("aria-expanded", show);
+  $("formError").textContent = "";
+  if (show) $("addForm").staff.focus();
+}
+$("toggleForm").addEventListener("click", () => showForm($("addForm").hidden));
+$("cancelForm").addEventListener("click", () => showForm(false));
+
+$("addForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target;
+  // Only check that boxes are filled in here. The real checks (valid times,
+  // end after start, ...) are done by planner.py on the server.
+  const missing = [...f.querySelectorAll("[required]")].filter(i => !i.value.trim());
+  if (missing.length) {
+    $("formError").textContent = "Please fill in every box.";
+    missing[0].focus();
+    return;
+  }
+  const result = await post("/api/add", {
+    staff: f.staff.value, client: f.client.value, city: f.city.value,
+    start: `${f.date.value} ${f.startTime.value}`,
+    end: `${f.date.value} ${f.endTime.value}`,
+  });
+  if (!result.ok) {
+    $("error").textContent = "";
+    $("formError").textContent = "Not saved: " + result.error.replaceAll("; ", "\n");
+    return;
+  }
+  // Saved. Show the new visit, and open its problems if it has any.
+  const id = result.body.new_id;
+  const v = findVisit(id);
+  f.reset();
+  showForm(false);
+  clearFilters();
+  if (v.flags.length) openFlags.add(id);
+  render();
+  showRow(id);
+  toast(v.flags.length ? `Visit ${id} added, but it has a problem: see the orange row`
+                       : `Visit ${id} added`,
+        () => post("/api/remove", { id }));
+});
 
 load();
 </script>

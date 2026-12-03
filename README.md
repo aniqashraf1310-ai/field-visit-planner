@@ -7,7 +7,7 @@ and see a short summary for each day.
 
 It is written in Python 3 using only the standard library, so there is
 nothing to install. There is a command-line version (the main deliverable)
-and an optional web page (bonus).
+and an optional interactive web page (bonus).
 
 ## How to run it
 
@@ -29,15 +29,47 @@ python cli.py reset           # clear all Done/Late marks
 python cli.py schedule --file my_visits.json
 
 # Web page (bonus)
-python web.py                 # then open http://localhost:8000
+python web.py                 # then open http://localhost:8000  (Ctrl+C to stop)
 
 # Tests
 python -m unittest -v
 ```
 
 Done/Late marks are saved to `status.json` so they are remembered between
-runs, and the CLI and web page share the same file. The original
-`visits.json` is never changed.
+runs, and the CLI and web page share the same file. Visits added on the web
+page are saved to `added_visits.json`, which the CLI also reads. The
+original `visits.json` is never changed.
+
+## The web page
+
+![The interactive web page](docs/web-page.png)
+
+- **Summary cards** at the top count Visits, Done, Late, Pending and Need
+  attention. Click a card to show only those visits (click Visits to show
+  all again).
+- **Filters:** pick a person, pick a date, or type in the search box
+  (client, city, person or visit number). The cards, timeline and lists all
+  follow the filters. "Clear filters" resets them.
+- **Timeline:** one line per person for each day, with a bar per visit.
+  Visits that overlap are drawn on separate tracks, so a double booking is
+  easy to see. Problem visits have an orange border. Click a bar to jump to
+  that visit in the list.
+- **Problem chips:** each problem shows as a chip (Double-booked, Not
+  enough travel time, Bad record). Click it to open a short explanation,
+  the exact message, and how to fix it.
+- **Done / Late / Pending switch** on every row. The change is saved right
+  away, everything on the page updates, and a message at the bottom has an
+  **Undo** button.
+- **Add visit:** a form for person, client, city, date, start and end. The
+  server checks it with the same `planner.validate_visit` rules as the
+  file, so a bad visit (for example, ending before it starts) is refused
+  with the reason. A good visit is saved and then goes through the normal
+  overlap and travel checks, so if it clashes with another visit it shows
+  up straight away in orange. Added visits have an ADDED tag and a Remove
+  link. Original visits can't be removed.
+- **Reset marks** clears every Done/Late mark (with Undo).
+
+The page works on a phone screen too.
 
 ## What it finds in the sample data
 
@@ -56,6 +88,9 @@ has 3 hours to get from Kuala Lumpur to Shah Alam.
 - **`planner.py` holds all the logic as pure functions** (no printing, no
   file writes). `cli.py` and `web.py` are thin layers on top. This made the
   logic easy to test and let the web page reuse it without copying code.
+  The web page's flag explanations (`FLAG_HELP`) and the checks for a new
+  visit (`make_visit`) are also in `planner.py`, so the browser code never
+  has its own copy of a rule.
 - **Overlap** means `next.start < previous.end`. Touching visits
   (end == start) are allowed. Every pair is checked, not just neighbours,
   because one long visit can overlap several later ones. The loop stops
@@ -64,7 +99,9 @@ has 3 hours to get from Kuala Lumpur to Shah Alam.
 - **Travel** compares each visit with the next one for the same person.
   If the cities differ (case and extra spaces ignored) and the gap is under
   60 minutes, the *later* visit is flagged, because that's the one the staff
-  member would arrive late to. Exactly 60 minutes is OK.
+  member would arrive late to. Exactly 60 minutes is OK. If the next visit
+  starts *before* the previous one ends, that is already an overlap, so it
+  is not also reported as "-30 minutes" of travel.
 - **Invalid records** (missing or empty fields, bad id, duplicate id, date
   not in `YYYY-MM-DD HH:MM` format, impossible dates like 30 Feb, end not
   after start) are flagged and then left out of the overlap and travel
@@ -74,6 +111,13 @@ has 3 hours to get from Kuala Lumpur to Shah Alam.
   with no readable start date goes under "Unknown date".
 - **Flagged** in the summary counts visits with at least one flag, so a
   visit with two problems is counted once.
+- **Added visits are kept in their own file** (`added_visits.json`) rather
+  than written into `visits.json`, so the original data is never changed
+  and deleting that file undoes every addition. A new visit gets the next
+  free id (biggest id + 1).
+- **The browser only checks that the form boxes are filled in.** The real
+  checks happen on the server in `planner.py`, so there is one set of rules
+  and nobody can get around it by changing the page.
 
 ## Files
 
@@ -82,9 +126,12 @@ has 3 hours to get from Kuala Lumpur to Shah Alam.
 | `visits.json` | The visit list from the assessment |
 | `planner.py` | Loading, validation, overlap/travel checks, summary |
 | `cli.py` | Command-line interface and interactive menu |
-| `web.py`, `index.html` | Optional web page using the same logic |
-| `test_planner.py` | 24 unit tests |
+| `web.py` | Small web server: sends data to the page, saves marks and added visits |
+| `index.html` | The interactive page (HTML, CSS and JavaScript in one file) |
+| `test_planner.py` | 31 unit tests |
 | `docs/test-results.png` | Screenshot of the tests passing |
+| `docs/web-page.png` | Screenshot of the web page |
+| `status.json`, `added_visits.json` | Created when you use the app; not in Git |
 
 ## Time
 
@@ -105,6 +152,9 @@ pushing it and reviewing it.
   code works.
 - **Claude:** step-by-step guidance for pushing the project to GitHub
   from VS Code.
+- **Claude:** making the web page interactive (summary cards, filters,
+  timeline, problem explanations, Done/Late with Undo, and the add-visit
+  form), plus the tests for it.
 - **VS Code and Git:** running the program and tests, and pushing the code.
 
 ## My 3 most useful prompts
@@ -130,16 +180,16 @@ didn't do.
 
 ## How I checked the AI's code works
 
-- **Unit tests:** I ran `python -m unittest -v`. The 24 tests cover the
+- **Unit tests:** I ran `python -m unittest -v`. The 31 tests cover the
   expected flags for the sample data, plus edge cases such as exactly 60
   vs 59 minutes between cities, back-to-back visits, one long visit
   overlapping two others, impossible dates, duplicate ids, input in
   random order, and Done/Late being saved between runs.
-  All 24 tests passed on my own computer (Windows, VS Code terminal):
+  All 31 tests passed on my own computer (Windows, VS Code terminal):
 
-  ![All 24 unit tests passing](docs/test-results.png)
+  ![All 31 unit tests passing](docs/test-results.png)
 
-  The tests are in four groups:
+  The tests are in five groups:
   - **SampleDataTests (7):** run the real `visits.json` and check the
     exact answers: visits 1 and 2 overlap, visit 3 has only 30 min to
     reach Kampar, visit 7 is invalid, and nothing else is flagged. They
@@ -148,14 +198,20 @@ didn't do.
     30 February, missing or empty fields, duplicate ids, a visit that ends
     when it starts) and check each one is flagged as INVALID, and that
     invalid records are not used in the overlap check.
-  - **OverlapAndTravelTests (6):** edge cases for the two scheduling
+  - **OverlapAndTravelTests (7):** edge cases for the two scheduling
     rules: exactly 60 min is fine but 59 min is flagged, one long visit
     can overlap two others, different staff never clash, "Ipoh" and
-    " ipoh " count as the same city, and file order doesn't matter.
+    " ipoh " count as the same city, file order doesn't matter, and an
+    overlap in another city is not also reported as negative travel time.
   - **StatusTests (4):** marking Done/Late works in any letter case,
     unknown statuses and visit ids are rejected, and a mark is saved to
     `status.json` so it is remembered next time. (That last test prints
     "Visit 1 marked as Late." in the output, which is expected.)
+  - **WebPageTests (6):** every flag type has an explanation, new ids
+    are biggest + 1, a good new visit is saved (and `visits.json` is not
+    touched), bad ones are refused, a new visit that clashes is flagged
+    as an overlap, and only added visits can be removed. These tests use
+    temporary files, so they never change your real data.
 
 - **Ran the commands myself:** `schedule`, `flags`, `mark` and `summary`,
   and checked the output against the table at the top of this README
@@ -168,8 +224,8 @@ didn't do.
 
 - Real travel times between cities (e.g. Ipoh to Kampar is ~30 min but
   Ipoh to Penang is ~2 hours) instead of one fixed 60-minute rule.
-- Let users fix an invalid record or add a visit from the app instead of
-  editing the JSON file.
+- Let users edit an existing visit (for example, to fix an invalid record)
+  from the web page instead of editing the JSON file.
 - Use a small database (SQLite) instead of JSON files, so several people
   can update statuses at the same time safely.
 - Time zones, and visits that run past midnight.

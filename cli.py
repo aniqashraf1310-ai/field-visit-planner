@@ -10,6 +10,7 @@ Usage:
 Options:
     --file PATH      visit list to read (default: visits.json)
     --status PATH    where Done/Late marks are saved (default: status.json)
+    --added PATH     visits added from the web page (default: added_visits.json)
 """
 import argparse
 import json
@@ -26,6 +27,14 @@ def load_statuses(path):
         return {}
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def load_added(path):
+    """Visits added from the web page. They are kept in their own file so
+    visits.json is never changed. No file yet means no added visits."""
+    if not os.path.exists(path):
+        return []
+    return planner.load_visits(path)
 
 
 def save_statuses(path, statuses):
@@ -107,13 +116,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Field Visit Planner")
     parser.add_argument("--file", default=os.path.join(HERE, "visits.json"))
     parser.add_argument("--status", default=os.path.join(HERE, "status.json"))
+    parser.add_argument("--added", default=os.path.join(HERE, "added_visits.json"))
     parser.add_argument("command", nargs="?",
                         choices=["schedule", "flags", "mark", "summary", "reset"])
     parser.add_argument("args", nargs="*")
     opts = parser.parse_args(argv)
 
     try:
-        visits = planner.load_visits(opts.file)
+        visits = planner.load_visits(opts.file) + load_added(opts.added)
     except (OSError, ValueError) as e:
         print(f"Could not load visits: {e}")
         return 1

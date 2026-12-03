@@ -101,7 +101,9 @@ def analyse(visits):
             if a["city"].strip().lower() == b["city"].strip().lower():
                 continue
             gap = (parse_time(b["start"]) - parse_time(a["end"])).total_seconds() / 60
-            if gap < MIN_TRAVEL_MINUTES:
+            # A negative gap means the visits overlap, which is already
+            # flagged as OVERLAP, so don't also report "-30 min" of travel.
+            if 0 <= gap < MIN_TRAVEL_MINUTES:
                 flags[b["id"]].append(
                     f"TRAVEL: only {int(gap)} min to get from {a['city']} "
                     f"(visit {a['id']}) to {b['city']} (needs {MIN_TRAVEL_MINUTES})"
@@ -168,3 +170,60 @@ def set_status(statuses, visits, visit_id, status):
     updated = dict(statuses)
     updated[str(visit_id)] = status
     return updated
+
+
+# ---------------------------------------------------------------------------
+# Helpers for the interactive web page. They live here, next to the rules,
+# so the web page never has its own copy of a rule.
+# ---------------------------------------------------------------------------
+
+# Plain-English help for each kind of flag. The web page shows this when a
+# flag is clicked.
+FLAG_HELP = {
+    "OVERLAP": {
+        "title": "Double-booked",
+        "explain": "The same person has two visits at the same time, "
+                   "so they cannot attend both.",
+        "fix": "Move one of the visits, or give it to someone else.",
+    },
+    "TRAVEL": {
+        "title": "Not enough travel time",
+        "explain": f"The visit before this one is in a different city, and "
+                   f"there are less than {MIN_TRAVEL_MINUTES} minutes to get here.",
+        "fix": f"Start this visit later, so there are at least "
+               f"{MIN_TRAVEL_MINUTES} minutes between the two.",
+    },
+    "INVALID": {
+        "title": "Bad record",
+        "explain": "Something in this record is missing or impossible, so it "
+                   "is left out of the overlap and travel checks.",
+        "fix": "Correct the record (the message says which field is wrong).",
+    },
+}
+
+
+def flag_kind(message):
+    """Return OVERLAP, TRAVEL or INVALID for a flag message from analyse()."""
+    return message.split(":")[0].split(" ")[0]
+
+
+def next_id(visits):
+    """The id a new visit should get: one more than the biggest id so far."""
+    ids = [v["id"] for v in visits
+           if isinstance(v, dict) and isinstance(v.get("id"), int)
+           and not isinstance(v.get("id"), bool)]
+    return max(ids, default=0) + 1
+
+
+def make_visit(fields, visits):
+    """Build a new visit from form fields and check it with validate_visit.
+
+    Returns (visit, problems). The visit should only be saved when the
+    problems list is empty.
+    """
+    visit = {"id": next_id(visits)}
+    for name in ("staff", "client", "city", "start", "end"):
+        value = fields.get(name, "")
+        visit[name] = value.strip() if isinstance(value, str) else ""
+    seen_ids = {v.get("id") for v in visits if isinstance(v, dict)}
+    return visit, validate_visit(visit, seen_ids)
