@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field Visit Planner</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f6f7f9; color: #1d2330; }
+  main { max-width: 900px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; }
+  .hint { color: #5b6475; margin: 0 0 20px; }
+  section { background: #fff; border: 1px solid #dde1e7; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eef0f3; vertical-align: top; }
+  th { font-size: 13px; color: #5b6475; }
+  tr.flagged td { background: #fff6e5; }
+  .flag { display: block; font-size: 13px; color: #9a4a00; }
+  .flag.invalid { color: #b3261e; }
+  .status { font-weight: 600; }
+  .Done { color: #1a7f37; } .Late { color: #b3261e; } .Pending { color: #5b6475; }
+  button { font: inherit; font-size: 13px; padding: 3px 8px; margin-right: 4px; cursor: pointer; }
+  #error { color: #b3261e; }
+  @media (max-width: 640px) { th:nth-child(2), td:nth-child(2) { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Field Visit Planner</h1>
+  <p class="hint">Highlighted rows have a problem. Use the buttons to mark a visit as Done or Late.</p>
+  <p id="error"></p>
+  <div id="staff"></div>
+  <section>
+    <h2>Daily summary</h2>
+    <table id="summary"></table>
+  </section>
+</main>
+<script>
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function render(state) {
+  document.getElementById("staff").innerHTML = state.staff.map(group => `
+    <section>
+      <h2>${esc(group.name)}</h2>
+      <table>
+        <tr><th>Time</th><th>City</th><th>Client</th><th>Status</th><th></th></tr>
+        ${group.visits.map(v => `
+          <tr class="${v.flags.length ? "flagged" : ""}">
+            <td>${esc(v.start)}<br>to ${esc(v.end)}</td>
+            <td>${esc(v.city)}</td>
+            <td>${esc(v.client)} <small>(#${esc(v.id)})</small>
+              ${v.flags.map(f => `<span class="flag ${f.startsWith("INVALID") ? "invalid" : ""}">⚠ ${esc(f)}</span>`).join("")}</td>
+            <td class="status ${esc(v.status)}">${esc(v.status)}</td>
+            <td>${["Done", "Late", "Pending"].map(s =>
+                `<button onclick="mark(${Number(v.id)}, '${s}')">${s}</button>`).join("")}</td>
+          </tr>`).join("")}
+      </table>
+    </section>`).join("");
+
+  document.getElementById("summary").innerHTML =
+    "<tr><th>Day</th><th>Total</th><th>Done</th><th>Late</th><th>Flagged</th></tr>" +
+    Object.entries(state.summary).map(([day, r]) =>
+      `<tr><td>${esc(day)}</td><td>${r.total}</td><td>${r.done}</td><td>${r.late}</td><td>${r.flagged}</td></tr>`
+    ).join("");
+}
+
+async function load() {
+  const res = await fetch("/api/state");
+  render(await res.json());
+}
+
+async function mark(id, status) {
+  const res = await fetch("/api/mark", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({id, status}),
+  });
+  const body = await res.json();
+  document.getElementById("error").textContent = res.ok ? "" : body.error;
+  if (res.ok) render(body);
+}
+
+load();
+</script>
+</body>
+</html>

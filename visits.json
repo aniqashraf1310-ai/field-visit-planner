@@ -1,0 +1,18 @@
+[
+  {"id": 1, "staff": "Ali", "client": "Kedai Maju", "city": "Ipoh",
+   "start": "2026-12-08 09:00", "end": "2026-12-08 10:30"},
+  {"id": 2, "staff": "Ali", "client": "Syarikat Jaya", "city": "Ipoh",
+   "start": "2026-12-08 10:00", "end": "2026-12-08 11:00"},
+  {"id": 3, "staff": "Ali", "client": "Pusat Rawatan Cahaya", "city": "Kampar",
+   "start": "2026-12-08 11:30", "end": "2026-12-08 12:30"},
+  {"id": 4, "staff": "Mei Ling", "client": "Bengkel Sinar", "city": "Kuala Lumpur",
+   "start": "2026-12-08 09:00", "end": "2026-12-08 10:00"},
+  {"id": 5, "staff": "Mei Ling", "client": "Kafe Pagi", "city": "Kuala Lumpur",
+   "start": "2026-12-08 10:00", "end": "2026-12-08 11:00"},
+  {"id": 6, "staff": "Mei Ling", "client": "Klinik Sejahtera", "city": "Shah Alam",
+   "start": "2026-12-08 14:00", "end": "2026-12-08 15:00"},
+  {"id": 7, "staff": "Ravi", "client": "Gudang Timur", "city": "Penang",
+   "start": "2026-12-09 08:30", "end": "2026-12-08 09:30"},
+  {"id": 8, "staff": "Ravi", "client": "Kedai Maju", "city": "Ipoh",
+   "start": "2026-12-09 15:00", "end": "2026-12-09 16:00"}
+]
